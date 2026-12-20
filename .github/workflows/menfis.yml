@@ -1,0 +1,62 @@
+name: Build Menfis
+
+# Run it by hand: repo -> Actions -> "Build Menfis" -> Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Python and Pillow (for icons)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply the Menfis rebrand
+        run: |
+          pip install pillow
+          python menfis_rebrand.py
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleStstableDebug --no-daemon --stacktrace
+
+      - name: List APKs
+        run: ls -la smarttubetv/build/outputs/apk/ststable/debug/
+
+      - name: Save APKs as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Menfis-apk
+          path: smarttubetv/build/outputs/apk/ststable/debug/*.apk
+
+      - name: Publish a release with a direct download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete menfis-latest --cleanup-tag --yes || true
+          gh release create menfis-latest \
+            smarttubetv/build/outputs/apk/ststable/debug/*universal*.apk \
+            --title "Menfis (latest build)" \
+            --notes "Personal build of Menfis for Android TV / Google TV." \
+            --prerelease
